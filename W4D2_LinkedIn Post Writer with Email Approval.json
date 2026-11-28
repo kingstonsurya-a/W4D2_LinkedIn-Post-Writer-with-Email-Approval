@@ -1,0 +1,532 @@
+{
+  "name": "W4D2_LinkedIn Post Writer with Email Approval",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "New LinkedIn Post",
+        "formDescription": "Type a topic. AI will draft and polish a LinkedIn post and email it to you for approval.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Topic",
+              "fieldType": "textarea",
+              "fieldName": "topic",
+              "placeholder": "e.g. 3 lessons from scaling my marketing agency",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Tone",
+              "fieldType": "dropdown",
+              "fieldName": "tone",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Professional"
+                  },
+                  {
+                    "option": "Storytelling"
+                  },
+                  {
+                    "option": "Bold & contrarian"
+                  },
+                  {
+                    "option": "Friendly & conversational"
+                  },
+                  {
+                    "option": "Educational"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Target audience",
+              "fieldName": "audience",
+              "placeholder": "e.g. founders and small business owners in India"
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Generate post",
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Got it! Your draft is being written and will land in your inbox for approval shortly."
+            }
+          }
+        }
+      },
+      "id": "154bcb2d-d65d-4187-a605-57b59fa5fd57",
+      "name": "LinkedIn Post Request Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        80
+      ],
+      "webhookId": "641d28c7-c0cd-4617-82de-a9eb8ae8dd1d"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b-topic",
+              "name": "topic",
+              "value": "={{ $('LinkedIn Post Request Form').first().json.topic }}",
+              "type": "string"
+            },
+            {
+              "id": "b-tone",
+              "name": "tone",
+              "value": "={{ $('LinkedIn Post Request Form').first().json.tone || 'Professional' }}",
+              "type": "string"
+            },
+            {
+              "id": "b-audience",
+              "name": "audience",
+              "value": "={{ $('LinkedIn Post Request Form').first().json.audience || 'professionals on LinkedIn' }}",
+              "type": "string"
+            },
+            {
+              "id": "b-feedback",
+              "name": "feedback",
+              "value": "={{ $json.data?.text ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "b-previous",
+              "name": "previousPost",
+              "value": "={{ $json.data?.text ? $('Reviewer Agent').last().json.output : '' }}",
+              "type": "string"
+            },
+            {
+              "id": "b-revision",
+              "name": "revision",
+              "value": "={{ $runIndex }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "09510c11-1310-4fd0-b734-54988f39c6ce",
+      "name": "Build Post Brief",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write a LinkedIn post.\n\nTopic: {{ $json.topic }}\nTone: {{ $json.tone }}\nTarget audience: {{ $json.audience }}\n{{ $json.feedback ? \"\\nThis is a REWRITE. The previous version was rejected.\\n\\nPrevious version:\\n\" + $json.previousPost + \"\\n\\nFeedback to apply:\\n\" + $json.feedback : \"\" }}",
+        "options": {
+          "systemMessage": "You are an expert LinkedIn ghostwriter for entrepreneurs and business professionals, with a strong understanding of the Indian market. Write one LinkedIn post that: opens with a scroll-stopping hook in the first line; uses short paragraphs and line breaks for readability; delivers a concrete insight, story or practical takeaway; stays between 150 and 250 words; ends with a question or clear call to action; and adds 3 to 5 relevant hashtags at the end. If rewrite feedback is provided, apply it fully. Output only the post text, with no preamble, headings or quotation marks."
+        }
+      },
+      "id": "2a926a47-d874-4d6c-8a65-d9a2e0f0c31c",
+      "name": "Writer Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        496,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.8
+        }
+      },
+      "id": "bb2f5359-f096-4fe6-ab06-9fde7ca6bae3",
+      "name": "Writer Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        480,
+        352
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "7cKMQEhdCd8acus4",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Review and improve this LinkedIn post draft.\n\nTopic: {{ $('Build Post Brief').last().json.topic }}\nTone: {{ $('Build Post Brief').last().json.tone }}\nTarget audience: {{ $('Build Post Brief').last().json.audience }}\n{{ $('Build Post Brief').last().json.feedback ? '\\nUser feedback that must be reflected: ' + $('Build Post Brief').last().json.feedback + '\\n' : '' }}\nDraft:\n{{ $json.output }}",
+        "options": {
+          "systemMessage": "You are a senior LinkedIn content editor. Improve the draft: sharpen the hook, cut filler and cliches, fix grammar, tighten flow, make the takeaway concrete, keep the requested tone and audience, keep it between 150 and 250 words, and keep 3 to 5 relevant hashtags at the end. Make sure any user feedback is reflected. Output only the final, ready-to-publish post text, with no commentary, notes or quotation marks."
+        }
+      },
+      "id": "6d9bf456-7867-4b05-858d-0d93b7dfb5d1",
+      "name": "Reviewer Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        848,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "id": "40ec77b7-f982-4a7c-9bdc-8c86def008db",
+      "name": "Reviewer Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "7cKMQEhdCd8acus4",
+          "name": "OpenAI account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "kingstonsurya@gmail.com",
+        "subject": "=LinkedIn post for approval: {{ $('Build Post Brief').last().json.topic }}{{ $('Build Post Brief').last().json.revision > 0 ? ' (revision ' + $('Build Post Brief').last().json.revision + ')' : '' }}",
+        "message": "=Here is your LinkedIn post draft. Approve to save it to your Google Sheet, or Reject to give feedback and get a rewrite.\n\n----------\n\n{{ $json.output }}\n\n----------",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "disapproveLabel": "Reject"
+          }
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3f423d95-424f-49d0-a4e7-e1770b7cd8de",
+      "name": "Email Post for Approval",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        224
+      ],
+      "webhookId": "5e963a8b-7b38-452c-a010-386fb36d9733",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "H32VovGLAXG4gOGk",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.data.approved }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b8366be7-5fe3-4fd7-bd3d-8f8253ca83ae",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1504,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1KO79dT6bwcTWc-oeFUVTADaDPZIrx3_rPUIdagZZTeY",
+          "mode": "list",
+          "cachedResultName": "Untitled spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1KO79dT6bwcTWc-oeFUVTADaDPZIrx3_rPUIdagZZTeY/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1707493673,
+          "mode": "list",
+          "cachedResultName": "clean_students",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1KO79dT6bwcTWc-oeFUVTADaDPZIrx3_rPUIdagZZTeY/edit#gid=1707493673"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Topic": "={{ $('LinkedIn Post Request Form').item.json.topic }}",
+            "Date": "={{ $('LinkedIn Post Request Form').item.json.submittedAt }}",
+            "Post": "={{ $('Writer Agent').item.json.output }}",
+            "Status": "={{ $('Email Post for Approval').item.json.data.approved }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Topic",
+              "displayName": "Topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Post",
+              "displayName": "Post",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9d8f8188-e66c-4662-b336-ef2b9c3eaf43",
+      "name": "Save Approved Post to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1728,
+        128
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "1XEe2ELz59HhWHXW",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "<__PLACEHOLDER_VALUE__Your email address (where approval emails should go)__>",
+        "subject": "=What should change? LinkedIn post: {{ $('Build Post Brief').last().json.topic }}",
+        "message": "=You rejected this draft. Tell me what to change and the agents will rewrite it and send you a new version.\n\n----------\n\n{{ $('Reviewer Agent').last().json.output }}\n\n----------",
+        "responseType": "freeText",
+        "options": {}
+      },
+      "id": "b580bfe6-39a5-4891-bb32-bf131cc30d39",
+      "name": "Ask for Rewrite Feedback",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1728,
+        320
+      ],
+      "webhookId": "77c7a996-bb63-4e75-8dd0-07a78eb1785b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "H32VovGLAXG4gOGk",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "LinkedIn Post Request Form": {
+      "main": [
+        [
+          {
+            "node": "Build Post Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Post Brief": {
+      "main": [
+        [
+          {
+            "node": "Writer Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Writer Agent": {
+      "main": [
+        [
+          {
+            "node": "Reviewer Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Writer Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Writer Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reviewer Agent": {
+      "main": [
+        [
+          {
+            "node": "Email Post for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reviewer Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Reviewer Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Post for Approval": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Save Approved Post to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask for Rewrite Feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for Rewrite Feedback": {
+      "main": [
+        [
+          {
+            "node": "Build Post Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "e3144927-8595-4d4a-93c8-071c0bb07ce3",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "instanceId": "b3d746dab1afb9442e88f898bfef1f8ac8d95a1b87ebf1e3022992bec24eecbe"
+  },
+  "nodeGroups": [
+    {
+      "id": "0fda04d3-7ee0-4bf2-89a3-26b83a473d4c",
+      "name": "AI drafting",
+      "nodeIds": [
+        "2a926a47-d874-4d6c-8a65-d9a2e0f0c31c",
+        "bb2f5359-f096-4fe6-ab06-9fde7ca6bae3",
+        "6d9bf456-7867-4b05-858d-0d93b7dfb5d1",
+        "40ec77b7-f982-4a7c-9bdc-8c86def008db"
+      ],
+      "description": "Writer Agent drafts the post (or rewrites it using your feedback); Reviewer Agent polishes it."
+    },
+    {
+      "id": "76e3a7f8-148a-4cb2-9c54-964e02688436",
+      "name": "Human approval",
+      "nodeIds": [
+        "3f423d95-424f-49d0-a4e7-e1770b7cd8de",
+        "b8366be7-5fe3-4fd7-bd3d-8f8253ca83ae",
+        "9d8f8188-e66c-4662-b336-ef2b9c3eaf43",
+        "b580bfe6-39a5-4891-bb32-bf131cc30d39"
+      ],
+      "description": "Emails the post and pauses. Approve saves it to Google Sheets; Reject asks for feedback and sends it back for a rewrite."
+    }
+  ],
+  "id": "pYr06Yxg5rOVtxCS",
+  "tags": []
+}
